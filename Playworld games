@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PLAY WORLD V41</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090d1c;color:#fff;font-family:Arial,sans-serif}
+header{padding:20px;background:#111a30;border-bottom:1px solid #30405f}
+.logo{font-size:25px;font-weight:900;color:#55e7ff}
+main{max-width:1100px;margin:auto;padding:20px}
+.hero{padding:45px 25px;border-radius:20px;background:linear-gradient(130deg,#193b61,#421c63)}
+.hero h1{font-size:clamp(38px,8vw,70px);margin:10px 0}
+.hero span{color:#55e7ff}
+.hero p{color:#d1d8e9}
+input{width:100%;padding:14px;border-radius:10px;border:1px solid #34476b;background:#111a30;color:white;margin:22px 0}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px}
+button{padding:10px 15px;border:1px solid #34476b;border-radius:9px;background:#172642;color:white;cursor:pointer}
+button.active{background:#087b9a;border-color:#55e7ff}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}
+.card{padding:17px;background:#121c32;border:1px solid #263b5d;border-radius:15px}
+.emoji{font-size:35px}
+.card h3{font-size:16px}
+.card small{color:#9baac5}
+.play{margin-top:12px;color:#55e7ff}
+#modal{display:none;position:fixed;inset:0;background:#000e;align-items:center;justify-content:center;padding:15px}
+.panel{background:#121c32;padding:20px;border-radius:18px;width:min(600px,100%)}
+canvas{width:100%;background:#080e1c;border-radius:10px;touch-action:none}
+#score{color:#55e7ff}
+</style>
+</head>
+<body>
+<header><div class="logo">PLAY WORLD ⚡ V41</div></header>
+<main>
+<section class="hero">
+<p>WELCOME TO PLAY WORLD</p>
+<h1>PLAY WITHOUT <span>LIMITS.</span></h1>
+<p>47 games. One arcade. Your next high score starts here.</p>
+</section>
+<input id="search" placeholder="🔍 Search games...">
+<div class="filters" id="filters"></div>
+<p id="count"></p>
+<div class="grid" id="grid"></div>
+</main>
+
+<div id="modal">
+<div class="panel">
+<h2 id="gameTitle"></h2>
+<p>Score: <b id="score">0</b></p>
+<canvas id="canvas" width="600" height="340"></canvas>
+<p>Move using the buttons. Avoid the falling obstacles!</p>
+<button id="left">◀ LEFT</button>
+<button id="start">PLAY / RESTART</button>
+<button id="right">RIGHT ▶</button>
+<button id="close">CLOSE</button>
+</div>
+</div>
+
+<script>
+const games=[
+["Neon Drift","Racing","🏎️"],["Highway Rush","Racing","🚘"],
+["Drift Challenge","Racing","🏁"],["Parking Pro","Racing","🅿️"],
+["Formula Racer","Racing","🏎️"],["Moto Rush","Racing","🏍️"],
+["Space Blaster","Action","🚀"],["Target Strike","Action","🎯"],
+["Cyber Runner","Action","🤖"],["Ninja Dash","Action","🥷"],
+["Fruit Slice","Arcade","🍉"],["Ice Breaker","Arcade","🧊"],
+["Hoop Master","Arcade","🏀"],["Penalty Pro","Arcade","⚽"],
+["Brick Breaker","Arcade","🧱"],["Memory Match","Puzzle","🧠"],
+["Snake X","Arcade","🐍"],["Flappy Sky","Arcade","🐦"],
+["Neon Pong","Arcade","🏓"],["Reaction Test","Arcade","⚡"],
+["Color Switch","Puzzle","🎨"],["Coin Quest","Adventure","🪙"],
+["Zombie Escape","Action","🧟"],["Dungeon Explorer","Adventure","🏰"],
+["Jetpack Hero","Adventure","🚀"],["Maze Runner","Puzzle","🌀"],
+["Tower Defense","Action","🏯"],["Base Defender","Action","🛡️"],
+["Meteor Storm","Action","☄️"],["Archer Challenge","Action","🏹"],
+["Galaxy Defender","Action","🌌"],["Drift Arena","Racing","🏎️"],
+["Sky Climber","Adventure","⛰️"],["Bubble Pop","Arcade","🫧"],
+["Treasure Hunt","Adventure","💎"],["Neon Clicker","Arcade","🖱️"],
+["Neon Racer","Racing","🚗"],["Number Puzzle","Puzzle","🔢"],
+["Space Adventure","Adventure","🪐"],["Football Challenge","Arcade","⚽"],
+["Block Master","Puzzle","🧊"],["Drift Legends","Racing","🏁"],
+["Dusty Road Trip","Adventure","🚙"],["Evo Wars","Action","⚔️"],
+["Chess Arena","Puzzle","♟️"],["Neon Jumper","Arcade","🦘"],
+["Minecraft","Adventure","🌍"]
+];
+
+const categories=["All","Racing","Action","Arcade","Puzzle","Adventure"];
+let category="All",score=0,player=300,obstacles=[],running=false,raf=0;
+const $=id=>document.getElementById(id);
+const grid=$("grid"),ctx=$("canvas").getContext("2d");
+
+function render(){
+ const q=$("search").value.toLowerCase();
+ const list=games.filter(g=>(category==="All"||g[1]===category)&&g[0].toLowerCase().includes(q));
+ grid.innerHTML=list.map(g=>`
+ <div class="card">
+ <div class="emoji">${g[2]}</div>
+ <h3>${g[0]}</h3>
+ <small>${g[1]}</small><br>
+ <button class="play" data-name="${g[0]}">PLAY ▶</button>
+ </div>`).join("");
+ $("count").textContent=list.length+" GAMES";
+}
+function filters(){
+ $("filters").innerHTML=categories.map(c=>
+ `<button class="${c===category?"active":""}" data-cat="${c}">${c}</button>`
+ ).join("");
+}
+$("filters").onclick=e=>{
+ if(e.target.dataset.cat){
+ category=e.target.dataset.cat;filters();render();
+ }
+};
+$("search").oninput=render;
+grid.onclick=e=>{
+ const name=e.target.dataset.name;
+ if(name)openGame(name);
+};
+function openGame(name){
+ $("gameTitle").textContent=name;
+ $("modal").style.display="flex";
+ stop();
+ drawIntro();
+}
+function drawIntro(){
+ ctx.fillStyle="#080e1c";ctx.fillRect(0,0,600,340);
+ ctx.fillStyle="#55e7ff";ctx.textAlign="center";
+ ctx.font="bold 30px Arial";ctx.fillText("READY?",300,150);
+ ctx.font="17px Arial";ctx.fillText("PRESS PLAY TO START",300,190);
+}
+function stop(){running=false;cancelAnimationFrame(raf);}
+function start(){
+ stop();score=0;player=300;obstacles=[];running=true;
+ let last=performance.now();
+ function loop(now){
+  if(!running)return;
+  const dt=Math.min((now-last)/1000,.04);last=now;
+  score+=Math.floor(dt*10);
+  if(Math.random()<.05)obstacles.push({x:Math.random()*560,y:-20});
+  obstacles.forEach(o=>o.y+=190*dt);
+  obstacles=obstacles.filter(o=>o.y<360);
+  ctx.fillStyle="#080e1c";ctx.fillRect(0,0,600,340);
+  ctx.fillStyle="#55e7ff";ctx.fillRect(player-15,280,30,30);
+  ctx.fillStyle="#ff4ecb";
+  obstacles.forEach(o=>{
+   ctx.fillRect(o.x,o.y,24,24);
+   if(Math.abs(o.x-player)<30&&o.y>255&&o.y<315){
+    running=false;
+    ctx.fillStyle="white";ctx.textAlign="center";
+    ctx.font="30px Arial";ctx.fillText("GAME OVER",300,160);
+   }
+  });
+  $("score").textContent=score;
+  if(running)raf=requestAnimationFrame(loop);
+ }
+ raf=requestAnimationFrame(loop);
+}
+$("start").onclick=start;
+$("close").onclick=()=>{stop();$("modal").style.display="none"};
+$("left").onpointerdown=()=>player=Math.max(20,player-35);
+$("right").onpointerdown=()=>player=Math.min(580,player+35);
+filters();render();
+</script>
+</body>
+</html>
